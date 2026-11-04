@@ -6,14 +6,18 @@ $section = $_GET['section'] ?? '';
 $action = $_GET['action'] ?? '';
 
 if ($section === 'activity-logs') {
+
     // Activity Logs Query
     $stmt = $pdo->query("
         SELECT *
         FROM activity_logs
         ORDER BY activity_log_created_at DESC
     ");
+
     $activities = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
 } elseif ($section === 'user-sessions') {
+
     // User Sessions Query
     $stmt = $pdo->query("
         SELECT
@@ -30,9 +34,115 @@ if ($section === 'activity-logs') {
             ON us.user_id = u.user_id
         ORDER BY us.session_start DESC
     ");
+
     $sessions = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
+
+
+// EXPORT CSV
+if ($action === 'export') {
+
+    // EXPORT ACTIVITY LOGS
+    if ($section === 'activity-logs') {
+
+        $stmt = $pdo->query("
+            SELECT *
+            FROM activity_logs
+            ORDER BY activity_log_created_at DESC
+        ");
+
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        logActivity(
+            $pdo,
+            $_SESSION['user_id'],
+            $_SESSION['user_email'],
+            'export_activity_logs',
+            'success'
+        );
+
+        exportCsv('activity_logs', [
+            'Record ID',
+            'User ID',
+            'User Email',
+            'Action',
+            'Status',
+            'IP Address',
+            'User Agent',
+            'Date & Time'
+        ], $rows);
+    }
+
+
+    // EXPORT USER SESSIONS
+    if ($section === 'user-sessions') {
+
+        $stmt = $pdo->query("
+            SELECT
+                us.session_id,
+                us.user_id,
+                u.user_username,
+                u.user_email,
+                u.user_role,
+                us.session_start,
+                us.session_end,
+                us.session_duration
+            FROM user_sessions us
+            INNER JOIN users u
+                ON us.user_id = u.user_id
+            ORDER BY us.session_start DESC
+        ");
+
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        logActivity(
+            $pdo,
+            $_SESSION['user_id'],
+            $_SESSION['user_email'],
+            'export_user_sessions',
+            'success'
+        );
+
+        foreach ($rows as &$r) {
+
+            $r['session_end'] = $r['session_end'] ?: 'Active';
+
+            if ($r['session_duration'] !== null) {
+
+                $s = (int) $r['session_duration'];
+
+                $hours = floor($s / 3600);
+                $minutes = floor(($s % 3600) / 60);
+                $seconds = $s % 60;
+
+                $r['session_duration'] = sprintf(
+                    '%02d hr %02d min %02d sec',
+                    $hours,
+                    $minutes,
+                    $seconds
+                );
+
+            } else {
+                $r['session_duration'] = 'Active';
+            }
+        }
+
+        unset($r);
+
+        exportCsv('user_sessions', [
+            'Session ID',
+            'User ID',
+            'Username',
+            'Email',
+            'Role',
+            'Session Start',
+            'Session End',
+            'Duration'
+        ], $rows);
+    }
+}
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -191,7 +301,9 @@ if ($section === 'activity-logs') {
 
         <?php if ($section === 'activity-logs'): ?>
             <section class="content-card">
-                <h2>Activity Logs</h2>
+                <h2>Activity Logs
+                    <a href="index.php?section=activity-logs&action=export">Export CSV</a>
+                </h2>
                 
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
@@ -230,7 +342,11 @@ if ($section === 'activity-logs') {
             </section>
         <?php elseif ($section === 'user-sessions'): ?>
             <section class="content-card">
-                <h2>User Sessions</h2>
+                <h2>User Sessions
+                    <a href="index.php?section=user-sessions&action=export">Export CSV</a>
+                </h2>
+
+
         
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
